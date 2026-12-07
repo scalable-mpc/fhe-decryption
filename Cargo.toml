@@ -8,7 +8,10 @@ edition = "2021"
 # anything is opened. Runs over Mersenne-127 only. See src/lib.rs.
 
 [dependencies]
-velox = { package = "velox", path = "../../velox" }
+# The MPC engine, pinned to one commit. Cargo.lock is committed, so the
+# upstream crates that velox takes from git stay the same too. For local
+# work on the engine, see README.md ("Use a local velox checkout").
+velox = { git = "https://github.com/scalable-mpc/velox.git", rev = "83ab98bbb0f1d962ec55970152a92d76fa65c279" }
 
 anyhow = "1"
 async-trait = "0"
@@ -17,3 +20,10 @@ lambdaworks-math = "=0.13.0"
 
 [dev-dependencies]
 tokio = { version = "1.0", features = ["macros", "rt"] }
+
+# Line tables keep file and line in panics and backtraces (as in velox).
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.test]
+debug = "line-tables-only"
