@@ -81,6 +81,43 @@ cargo test --release
    `FheDecrypt: plaintexts ...` with the decrypted bits. Compare them with
    `testdata/fhe/plaintexts.txt`.
 
+## MPC operations
+
+The application gives the velox Planner one operation for each op-depth. For
+each ciphertext, `[z] = b + Σ (q − a_i)·[s_i] + 2^62` is local (the key bits
+`[s_i]` are shared, the ciphertext is public). The noise `[z mod 2^63]` is then
+removed with one of two methods:
+
+**`carry` (default)**
+
+| op-depth | Planner operation | what it computes |
+|---|---|---|
+| 1 | `Mod2m { m: 63 }` | `[z mod 2^63]`: a masked reveal, then the carry tree (6 multiplication rounds, 88 multiplications for each ciphertext) |
+
+**`table` (Zyskind et al.)**
+
+| op-depth | Planner operation | what it computes |
+|---|---|---|
+| 1 to 4 | `Mul` | the products of the mask bits that build the lookup tables (2351 multiplications for each ciphertext), before the ciphertexts are needed |
+| 5 | `Reveal` | the masked `z` |
+| 6 | `Reveal` | the masked sign value `y`, after the sign tables are read locally; then the noise follows from the ModLTZ table, locally |
+
+In both methods, `[Q] = ([z] − [noise]) / 2^63` is local, and the output wire
+`[w] = [Q] + 2·[R]` hides the key-dependent high part with a random value
+`R` made from the engine's random bits. Every party reads the bit as
+`w mod 2`. The field is Mersenne-127.
+
+The engine runs these steps around the operations of every run:
+
+- **Preprocessing:** random double sharings for the multiplications (made with
+  ACSS and agreed with ACS), random wires and random bits, and the edaBits
+  that `Mod2m` uses.
+- **Inputs:** party 0 deals the key bits as secret sharings (ACSS). This is
+  a test arrangement. A deployment needs a distributed key generation.
+- **Verification:** at the end, the engine checks all multiplications and all
+  reveals, before it opens any output.
+- **Output:** the output wires are opened to every party.
+
 ## Benchmark
 
 `scripts/bench_fhe_decrypt.py run` writes a key and ciphertexts for each point
